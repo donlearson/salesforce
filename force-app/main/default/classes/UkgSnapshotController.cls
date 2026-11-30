@@ -21,6 +21,17 @@ public without sharing class UkgSnapshotController {
         return UkgSnapshotService.readAll();
     }
 
+    // Contact names (the preferred names) keyed by Contact Id, so the dashboard can show the
+    // Salesforce name instead of the name that came back on the UKG report.
+    @AuraEnabled
+    public static Map<String, String> getContactNames() {
+        Map<String, String> names = new Map<String, String>();
+        for (Contact c : [SELECT Id, Name FROM Contact WHERE UKG_Employee_ID__c != null LIMIT 5000]) {
+            names.put(String.valueOf(c.Id), c.Name);
+        }
+        return names;
+    }
+
     @AuraEnabled
     public static RefreshResult requestRefresh() {
         if (UkgSnapshotService.isRefreshInFlight()) {

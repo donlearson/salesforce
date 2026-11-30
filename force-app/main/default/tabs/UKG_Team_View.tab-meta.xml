@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>A team's last 5 weeks, bench time and discretionary bonus hours.</description>
+    <flexiPage>UKG_Team_View</flexiPage>
+    <label>Team View</label>
+    <motif>Custom63: Chip</motif>
+</CustomTab>

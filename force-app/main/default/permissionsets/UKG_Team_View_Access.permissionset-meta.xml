@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>UKG Team View Access</label>
+    <description>Apex access for the UKG Team View component. Team leads see only their own team; users with the View_All_Consulting_Teams custom permission (directors / SVP) can pick any team.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <classAccesses>
+        <apexClass>UkgTeamViewController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <tabSettings>
+        <tab>UKG_Team_View</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+</PermissionSet>

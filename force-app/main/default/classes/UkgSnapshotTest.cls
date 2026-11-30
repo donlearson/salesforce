@@ -96,6 +96,19 @@ private class UkgSnapshotTest {
     }
 
     @isTest
+    static void testContactNamesKeyedByContactId() {
+        Account acct = new Account(Name = 'Snapshot Names Test');
+        insert acct;
+        Contact withId = new Contact(FirstName = 'Preferred', LastName = 'Person', AccountId = acct.Id, UKG_Employee_ID__c = 'ZZSN-001');
+        Contact noId = new Contact(FirstName = 'No', LastName = 'Ukg', AccountId = acct.Id);
+        insert new List<Contact>{ withId, noId };
+
+        Map<String, String> names = UkgSnapshotController.getContactNames();
+        System.assertEquals('Preferred Person', names.get(String.valueOf(withId.Id)), 'Expected the Contact name keyed by Contact Id');
+        System.assert(!names.containsKey(String.valueOf(noId.Id)), 'Contacts without a UKG employee id are not on the dashboard');
+    }
+
+    @isTest
     static void testReadAllWithNothingStored() {
         Map<String, UkgSnapshotService.DatasetResult> results = UkgSnapshotService.readAll();
         System.assertEquals(4, results.size(), 'Expected an entry for every dataset even when nothing is stored');

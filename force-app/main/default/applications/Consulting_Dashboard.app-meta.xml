@@ -23,8 +23,17 @@
     <isOmniPinnedViewEnabled>false</isOmniPinnedViewEnabled>
     <label>Consulting Dashboard</label>
     <navType>Standard</navType>
+    <profileActionOverrides>
+        <actionName>Tab</actionName>
+        <content>Team_Lead_SCM</content>
+        <formFactor>Large</formFactor>
+        <pageOrSobjectType>standard-home</pageOrSobjectType>
+        <type>Flexipage</type>
+        <profile>HPG Consulting User</profile>
+    </profileActionOverrides>
     <tabs>standard-home</tabs>
     <tabs>Consulting_Team_Dashboard</tabs>
+    <tabs>UKG_Team_View</tabs>
     <tabs>BD_Dashboard</tabs>
     <tabs>standard-Account</tabs>
     <tabs>standard-Contact</tabs>

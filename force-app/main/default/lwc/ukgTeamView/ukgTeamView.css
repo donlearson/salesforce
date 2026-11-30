@@ -1,0 +1,49 @@
+/* The page header behind this component is dark, so the title block is white */
+.header-text {
+    color: #ffffff;
+}
+
+.team-picker {
+    min-width: 14rem;
+}
+
+.num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.card-fill {
+    height: 100%;
+}
+
+.big-number {
+    font-size: 2rem;
+    font-weight: 300;
+    line-height: 1.2;
+}
+
+.trend-cell {
+    min-width: 4.5rem;
+    margin-right: 0.75rem;
+}
+
+.bar-col {
+    min-width: 8rem;
+}
+
+.bonus-track {
+    background: #e5e5e5;
+    border-radius: 0.25rem;
+    height: 0.5rem;
+    width: 100%;
+}
+
+.bonus-bar {
+    background: #0176d3;
+    border-radius: 0.25rem;
+    height: 100%;
+}
+
+.bonus-bar_met {
+    background: #2e844a;
+}

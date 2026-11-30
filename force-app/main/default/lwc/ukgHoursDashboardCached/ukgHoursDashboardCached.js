@@ -1,6 +1,7 @@
 import { LightningElement } from 'lwc';
 import getSnapshots from '@salesforce/apex/UkgSnapshotController.getSnapshots';
 import requestRefresh from '@salesforce/apex/UkgSnapshotController.requestRefresh';
+import getContactNames from '@salesforce/apex/UkgSnapshotController.getContactNames';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 
 /**
@@ -36,6 +37,7 @@ export default class UkgHoursDashboardCached extends LightningElement {
 
     // Snapshot state (see applySnapshots)
     snapshots = {};
+    contactNames = {};
     hasAllData = false;
     dataAsOf = null;
     failedDatasets = [];
@@ -113,7 +115,13 @@ export default class UkgHoursDashboardCached extends LightningElement {
         this.error = null;
 
         try {
-            const snapshots = await getSnapshots();
+            // Names come from the Contact record (the preferred name), not the UKG report. If the
+            // lookup fails the report names are used, so the page still loads.
+            const [snapshots, names] = await Promise.all([
+                getSnapshots(),
+                getContactNames().catch(() => ({}))
+            ]);
+            this.contactNames = names || {};
             this.applySnapshots(snapshots);
         } catch (error) {
             this.error = error;
@@ -252,7 +260,7 @@ export default class UkgHoursDashboardCached extends LightningElement {
 
         const processed = list.map((item, index) => {
             const contactId = item.contactId;
-            const userName = item.userName;
+            const userName = (contactId && this.contactNames[contactId]) || item.userName;
             const linkUrl = contactId ? `/lightning/r/Contact/${contactId}/view` : '';
 
             const base = {

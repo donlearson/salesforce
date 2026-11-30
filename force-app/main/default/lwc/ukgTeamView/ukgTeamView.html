@@ -1,0 +1,360 @@
+<!--
+  ukgTeamView.html
+
+  A team's last 5 weeks (billable + bench), who needs attention, and discretionary bonus
+  hours. Reads stored snapshots; Apex scopes everything to the caller's team.
+-->
+<template>
+    <div class="team-view">
+
+        <!-- Header -->
+        <div class="slds-grid slds-grid_align-spread slds-wrap slds-p-around_small">
+            <div>
+                <h1 class="slds-text-heading_medium header-text">Team View</h1>
+                <template if:true={dataAsOfLabel}>
+                    <p class="slds-text-body_small header-text">Data as of {dataAsOfLabel}</p>
+                </template>
+            </div>
+            <div class="slds-grid slds-grid_vertical-align-center">
+                <template if:true={isDirector}>
+                    <div class="team-picker slds-m-right_small">
+                        <lightning-combobox
+                            name="team"
+                            label="Team"
+                            variant="label-hidden"
+                            value={selection}
+                            options={teamOptions}
+                            onchange={handleTeamChange}>
+                        </lightning-combobox>
+                    </div>
+                </template>
+                <lightning-button-icon
+                    icon-name="utility:refresh"
+                    alternative-text="Refresh Data"
+                    title="Refresh Data"
+                    disabled={isRefreshing}
+                    onclick={handleRefresh}>
+                </lightning-button-icon>
+            </div>
+        </div>
+
+        <!-- Notices -->
+        <template if:true={isRefreshing}>
+            <div class="slds-p-horizontal_small slds-m-bottom_small slds-text-body_small">
+                Refreshing from UKG - the page will update when it finishes.
+            </div>
+        </template>
+        <template if:true={refreshMessage}>
+            <div class="slds-p-horizontal_small slds-m-bottom_small slds-text-body_small">{refreshMessage}</div>
+        </template>
+        <template if:true={failedDatasetsMessage}>
+            <div class="slds-box slds-theme_warning slds-m-horizontal_small slds-m-bottom_small">{failedDatasetsMessage}</div>
+        </template>
+        <template if:true={isLoading}>
+            <div class="slds-is-relative slds-p-around_large">
+                <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+            </div>
+        </template>
+        <template if:true={error}>
+            <div class="slds-box slds-theme_error slds-m-around_small">{error}</div>
+        </template>
+
+        <template if:true={showView}>
+
+            <!-- All teams rollup (directors) -->
+            <template if:true={isAllTeams}>
+                <div class="slds-card slds-m-around_small">
+                    <div class="slds-card__header slds-grid">
+                        <h2 class="slds-card__header-title">All teams</h2>
+                    </div>
+                    <div class="slds-card__body slds-card__body_inner slds-scrollable_x">
+                        <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                            <thead>
+                                <tr class="slds-line-height_reset">
+                                    <th scope="col">Senior Consulting Manager</th>
+                                    <th scope="col" class="num">Associates</th>
+                                    <th scope="col" class="num">Last week utilization (PW2)</th>
+                                    <th scope="col" class="num">5-week billable hrs (PW2)</th>
+                                    <th scope="col" class="num">5-week bench hrs</th>
+                                    <th scope="col" class="num">Bonus hours</th>
+                                    <th scope="col" class="num">% of goal</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template for:each={rollupRows} for:item="t">
+                                    <tr key={t.key}>
+                                        <th scope="row">{t.name}</th>
+                                        <td class="num">{t.headcount}</td>
+                                        <td class="num">{t.utilization}</td>
+                                        <td class="num">{t.total5}</td>
+                                        <td class="num">{t.bench5}</td>
+                                        <td class="num">{t.bonusHours}</td>
+                                        <td class="num">{t.bonusPct}</td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </template>
+
+            <template if:false={hasWeeklyData}>
+                <div class="slds-box slds-m-around_small">
+                    No stored weekly data is available yet. Use the refresh button to load it, or wait for the next scheduled refresh.
+                </div>
+            </template>
+
+            <template if:true={hasWeeklyData}>
+
+                <!-- Summary cards (above the tabs) -->
+                <div class="slds-grid slds-wrap slds-p-horizontal_x-small">
+
+                    <div class="slds-col slds-size_1-of-1 slds-large-size_1-of-2 slds-p-around_x-small">
+                        <div class="slds-card card-fill">
+                            <div class="slds-card__header"><h2 class="slds-card__header-title">Utilization vs. company</h2></div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <p class="big-number">{utilizationCard.team}</p>
+                                <p class="slds-text-body_small slds-text-color_weak">
+                                    Last week, PW2 billable only - {utilizationCard.headcount} associates
+                                </p>
+                                <template if:true={utilizationCard.hasVersus}>
+                                    <p class={utilizationCard.versusClass}>{utilizationCard.versus} ({utilizationCard.company})</p>
+                                </template>
+                                <div class="slds-grid slds-wrap slds-m-top_small">
+                                    <template for:each={utilizationCard.trend} for:item="w">
+                                        <div key={w.key} class="trend-cell">
+                                            <div class="slds-text-body_small slds-text-color_weak">wk {w.label}</div>
+                                            <div>{w.value}</div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="slds-col slds-size_1-of-1 slds-large-size_1-of-2 slds-p-around_x-small">
+                        <div class="slds-card card-fill">
+                            <div class="slds-card__header"><h2 class="slds-card__header-title">Needs attention</h2></div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <template if:true={hasAttention}>
+                                    <ul class="slds-list_dotted">
+                                        <template for:each={attentionRows} for:item="a">
+                                            <li key={a.key}>
+                                                <strong>{a.name}</strong> - {a.reasonText}
+                                            </li>
+                                        </template>
+                                    </ul>
+                                </template>
+                                <template if:false={hasAttention}>
+                                    <p class="slds-text-color_weak">Nobody is under capacity two weeks running or on the bench.</p>
+                                </template>
+                                <p class="slds-text-body_small slds-text-color_weak slds-m-top_small">
+                                    Time off counts toward capacity, so someone on approved APL or Vacation is not flagged.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="slds-col slds-size_1-of-1 slds-large-size_1-of-2 slds-p-around_x-small">
+                        <div class="slds-card card-fill">
+                            <div class="slds-card__header"><h2 class="slds-card__header-title">On-call load (last 5 weeks)</h2></div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <template if:true={hasOnCall}>
+                                    <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_x-small">Team total: {onCallTotals}</p>
+                                    <table class="slds-table slds-table_cell-buffer">
+                                        <thead>
+                                            <tr><th scope="col">Associate</th><th scope="col" class="num">15-hr / 24-hr units</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            <template for:each={onCallRows} for:item="o">
+                                                <tr key={o.key}>
+                                                    <th scope="row">{o.name}</th>
+                                                    <td class="num">{o.onCallDisplay}</td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </template>
+                                <template if:false={hasOnCall}>
+                                    <p class="slds-text-color_weak">No on-call units in the last 5 weeks.</p>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="slds-col slds-size_1-of-1 slds-large-size_1-of-2 slds-p-around_x-small">
+                        <div class="slds-card card-fill">
+                            <div class="slds-card__header"><h2 class="slds-card__header-title">Longest since last communication</h2></div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <table class="slds-table slds-table_cell-buffer">
+                                    <tbody>
+                                        <template for:each={communicationRows} for:item="c">
+                                            <tr key={c.key}>
+                                                <th scope="row">{c.name}</th>
+                                                <td class="num">{c.lastCommDisplay}</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                                <p class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">
+                                    The last time their Senior Consulting Manager logged a task to them, over the last 13 months. PW2 associates only.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Tabs: Last 5 weeks / Bench time / Discretionary bonus -->
+            <div class="slds-card slds-m-around_small slds-p-around_small">
+                <lightning-tabset variant="scoped" active-tab-value={activeTab} onactive={handleTabActive}>
+
+                    <lightning-tab label="Last 5 Weeks" value="weeks">
+                        <template if:false={hasWeeklyData}>
+                            <p class="slds-text-color_weak">No stored weekly data is available yet.</p>
+                        </template>
+                        <template if:true={hasWeeklyData}>
+                            <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_x-small">{teamHeadcountLabel}</p>
+                            <div class="slds-scrollable_x">
+                        <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                            <thead>
+                                <tr class="slds-line-height_reset">
+                                    <th scope="col">Associate</th>
+                                    <th scope="col">Type</th>
+                                    <template for:each={weekHeaders} for:item="h">
+                                        <th key={h.key} scope="col" class="num">{h.label}</th>
+                                    </template>
+                                    <th scope="col" class="num">5-wk total</th>
+                                    <th scope="col" class="num">Last wk util</th>
+                                    <th scope="col" class="num">APL/Vacation last wk</th>
+                                    <th scope="col" class="num">Bench (5 wk)</th>
+                                    <th scope="col" class="num">Last communication</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template for:each={teamRows} for:item="r">
+                                    <tr key={r.key} class={r.rowClass}>
+                                        <th scope="row">{r.name}<template if:true={r.terminated}> (terminated)</template></th>
+                                        <td>{r.type}</td>
+                                        <template for:each={r.hoursCells} for:item="c">
+                                            <td key={c.key} class="num">{c.value}</td>
+                                        </template>
+                                        <td class="num">{r.total}</td>
+                                        <td class="num">{r.lastWeekUtilDisplay}</td>
+                                        <td class="num">{r.timeOffDisplay}</td>
+                                        <td class="num">{r.bench5}</td>
+                                        <td class="num">{r.lastCommDisplay}</td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                            </div>
+                        </template>
+                    </lightning-tab>
+
+                    <lightning-tab label="Bench Time" value="bench">
+                        <template if:false={hasWeeklyData}>
+                            <p class="slds-text-color_weak">No stored bench data is available yet.</p>
+                        </template>
+                        <template if:true={hasWeeklyData}>
+                        <template if:true={hasBenchRows}>
+                            <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                                <thead>
+                                    <tr class="slds-line-height_reset">
+                                        <th scope="col">Associate</th>
+                                        <template for:each={weekHeaders} for:item="h">
+                                            <th key={h.key} scope="col" class="num">{h.label}</th>
+                                        </template>
+                                        <th scope="col" class="num">5-wk total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template for:each={benchRows} for:item="b">
+                                        <tr key={b.key}>
+                                            <th scope="row">{b.name}</th>
+                                            <template for:each={b.cells} for:item="c">
+                                                <td key={c.key} class="num">{c.value}</td>
+                                            </template>
+                                            <td class="num">{b.total}</td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </template>
+                        <template if:false={hasBenchRows}>
+                            <p class="slds-text-color_weak">No bench time in the last 5 weeks.</p>
+                        </template>
+                        </template>
+                    </lightning-tab>
+
+                    <lightning-tab label="Discretionary Bonus" value="bonus">
+                        <div class="slds-grid slds-grid_align-spread slds-wrap slds-m-bottom_small">
+                            <div>
+                                <h2 class="slds-text-heading_small">Discretionary bonus hours (PW2)</h2>
+                                <p class="slds-text-body_small slds-text-color_weak">
+                                    {bonusPeriodLabel}
+                                    <template if:true={bonusRefreshedLabel}> - updated {bonusRefreshedLabel}</template>
+                                </p>
+                            </div>
+                            <div class="slds-button-group">
+                                <lightning-button label="Current period" data-period="CURRENT" variant={currentPeriodVariant} onclick={handlePeriodChange}></lightning-button>
+                                <lightning-button label="Previous period" data-period="PREVIOUS" variant={previousPeriodVariant} onclick={handlePeriodChange}></lightning-button>
+                            </div>
+                        </div>
+                        <div class="slds-scrollable_x">
+                    <template if:true={bonusFailed}>
+                        <div class="slds-box slds-theme_warning slds-m-bottom_small">The last bonus refresh failed - showing the last good numbers, if any.</div>
+                    </template>
+                    <template if:true={bonusMissing}>
+                        <p class="slds-text-color_weak">No bonus hours are stored for this period yet. Use the refresh button, or wait for the daily refresh.</p>
+                    </template>
+                    <template if:true={hasBonusRows}>
+                        <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
+                            Billable hours plus code 217 only. Goal is 1,900 hours for PW2 consultants and 1,800 for Senior Consulting Managers and the Consulting Director.
+                        </p>
+                        <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                            <thead>
+                                <tr class="slds-line-height_reset">
+                                    <th scope="col">Associate</th>
+                                    <th scope="col">Title</th>
+                                    <template if:true={isAllTeams}><th scope="col">Senior Consulting Manager</th></template>
+                                    <th scope="col" class="num">Hours</th>
+                                    <th scope="col" class="num">Goal</th>
+                                    <th scope="col" class="num">% of goal</th>
+                                    <th scope="col" class="bar-col">Progress</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template for:each={bonusRows} for:item="b">
+                                    <tr key={b.key}>
+                                        <th scope="row">{b.name}</th>
+                                        <td>{b.title}</td>
+                                        <template if:true={isAllTeams}><td>{b.teamLeadName}</td></template>
+                                        <td class="num">{b.hours}</td>
+                                        <td class="num">{b.goal}</td>
+                                        <td class="num">{b.pctDisplay}</td>
+                                        <td class="bar-col"><div class="bonus-track"><div class={b.barClass} style={b.barStyle}></div></div></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <th scope="row">Total ({bonusTotals.count} associates)</th>
+                                    <td></td>
+                                    <template if:true={isAllTeams}><td></td></template>
+                                    <td class="num">{bonusTotals.hours}</td>
+                                    <td class="num">{bonusTotals.goal}</td>
+                                    <td class="num">{bonusTotals.pct}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </template>
+                        </div>
+                    </lightning-tab>
+
+                </lightning-tabset>
+            </div>
+        </template>
+    </div>
+</template>
